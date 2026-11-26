@@ -1,0 +1,6 @@
+.env
+replied.json
+node_modules
+*.tmp
+cloudflared.exe
+

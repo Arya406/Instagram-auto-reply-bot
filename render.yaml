@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: rihai-insta-autoreply
+    runtime: node
+    plan: starter # Persistent disks require Starter plan or above ($7/mo + $0.25/GB disk)
+    region: singapore # Choose region closest to India (e.g. singapore or oregon)
+    buildCommand: ""
+    startCommand: node server.js
+    disk:
+      name: replied-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DATA_FILE
+        value: /var/data/replied.json
+      - key: GRAPH_HOST
+        value: graph.facebook.com
+      - key: GRAPH_VERSION
+        value: v26.0
+      - key: IG_ACCOUNT_ID
+        sync: false # Set in Render dashboard (e.g. 17841443144089249)
+      - key: REPLY_TEXT
+        value: "Namaste 🙏 Thank you for reaching out to Rihai Foundation! We've received your message and our team will get back to you soon."
+      - key: VERIFY_TOKEN
+        sync: false # Set securely in Render dashboard
+      - key: APP_SECRET
+        sync: false # Set securely in Render dashboard
+      - key: ACCESS_TOKEN
+        sync: false # Set securely in Render dashboard
+      - key: ADMIN_KEY
+        sync: false # Set securely in Render dashboard

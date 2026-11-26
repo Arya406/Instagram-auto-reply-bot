@@ -1,0 +1,13 @@
+{
+  "name": "insta-autoreply",
+  "version": "1.0.0",
+  "description": "Instagram DM auto-reply: one message per person, ever",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
