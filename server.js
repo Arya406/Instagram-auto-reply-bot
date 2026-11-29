@@ -35,10 +35,28 @@ for (const [name, val] of Object.entries({ VERIFY_TOKEN, APP_SECRET, ACCESS_TOKE
 }
 
 // ---------- Reply Messages (messages.txt or fallback REPLY_TEXT) ----------
-function loadMessages() {
-  if (fs.existsSync(MESSAGES_FILE)) {
+function parseMessageBlock(rawBlock) {
+  const lines = rawBlock.split(/\r?\n/);
+  if (lines[0].trim() === "[BUTTON]") {
+    const card = { type: "button", title: "", text: "", button: "", url: "" };
+    for (const line of lines.slice(1)) {
+      const idx = line.indexOf(":");
+      if (idx === -1) continue;
+      const key = line.slice(0, idx).trim().toLowerCase();
+      const val = line.slice(idx + 1).trim();
+      if (key in card && key !== "type") {
+        card[key] = val;
+      }
+    }
+    return card;
+  }
+  return { type: "text", text: rawBlock };
+}
+
+function loadMessages(filePath = MESSAGES_FILE) {
+  if (fs.existsSync(filePath)) {
     try {
-      const content = fs.readFileSync(MESSAGES_FILE, "utf8");
+      const content = fs.readFileSync(filePath, "utf8");
       const sections = [];
       let current = [];
       for (const line of content.split(/\r?\n/)) {
@@ -55,32 +73,55 @@ function loadMessages() {
         sections.push(current.join("\n").trim());
       }
       const filtered = sections.filter(Boolean);
-      if (filtered.length > 0) return filtered;
+      if (filtered.length > 0) return filtered.map(parseMessageBlock);
     } catch (e) {
-      console.warn(`[${timestamp()}] Could not read ${MESSAGES_FILE}, falling back to REPLY_TEXT:`, e.message);
+      console.warn(`[${timestamp()}] Could not read ${filePath}, falling back to REPLY_TEXT:`, e.message);
     }
   }
 
   const fallback =
     process.env.REPLY_TEXT ||
     "Namaste 🙏 Thank you for reaching out to Rihai Foundation! We've received your message and our team will get back to you soon.";
-  return [fallback.trim()];
+  return [{ type: "text", text: fallback.trim() }];
+}
+
+function validateMessages(msgs) {
+  for (let i = 0; i < msgs.length; i++) {
+    const msg = msgs[i];
+    if (msg.type === "button") {
+      if (!msg.title) return `Message #${i + 1} [BUTTON] is missing "title".`;
+      if (!msg.text) return `Message #${i + 1} [BUTTON] is missing "text".`;
+      if (!msg.button) return `Message #${i + 1} [BUTTON] is missing "button".`;
+      if (!msg.url) return `Message #${i + 1} [BUTTON] is missing "url".`;
+      if (msg.title.length > 80) {
+        return `Message #${i + 1} [BUTTON] title is too long (${msg.title.length} chars, max 80).`;
+      }
+      if (msg.text.length > 80) {
+        return `Message #${i + 1} [BUTTON] text/subtitle is too long (${msg.text.length} chars, max 80).`;
+      }
+      if (msg.button.length > 20) {
+        return `Message #${i + 1} [BUTTON] button title is too long (${msg.button.length} chars, max 20).`;
+      }
+      if (!msg.url.startsWith("https://")) {
+        return `Message #${i + 1} [BUTTON] url must start with "https://" (got "${msg.url}").`;
+      }
+    } else {
+      const byteLen = Buffer.byteLength(msg.text, "utf8");
+      if (byteLen > 1000) {
+        return `Message #${i + 1} exceeds Instagram's 1000-byte limit (${byteLen} bytes in UTF-8, max is 1000).`;
+      }
+    }
+  }
+  return null;
 }
 
 const replyMessages = loadMessages();
-
-// Validate message lengths (Instagram limit: 1000 bytes in UTF-8)
-for (let i = 0; i < replyMessages.length; i++) {
-  const byteLen = Buffer.byteLength(replyMessages[i], "utf8");
-  if (byteLen > 1000) {
-    console.error(
-      `[${timestamp()}] ERROR: Message #${i + 1} exceeds Instagram's 1000-byte limit (${byteLen} bytes in UTF-8, max is 1000). Refusing to start.`
-    );
-    console.error(`[${timestamp()}] Message preview: "${replyMessages[i].slice(0, 100)}..."`);
-    process.exit(1);
-  }
+const validationError = validateMessages(replyMessages);
+if (validationError) {
+  console.error(`[${timestamp()}] ERROR: ${validationError} Refusing to start.`);
+  process.exit(1);
 }
-console.log(`[${timestamp()}] Loaded ${replyMessages.length} reply message(s) (all under 1000 bytes limit).`);
+console.log(`[${timestamp()}] Loaded ${replyMessages.length} reply message(s) (validated).`);
 
 // ---------- Memory of who already got the reply ----------
 let replied = new Set();
@@ -222,19 +263,74 @@ async function handleEvent(event, entryId) {
   }
 }
 
-async function sendMessage(recipientId, text) {
-  if (DRY_RUN) {
-    console.log(`[${timestamp()}] [DRY RUN] Would send to ${recipientId}: ${text}`);
-    return;
+function buildMessagePayload(recipientId, msg) {
+  if (msg && typeof msg === "object" && msg.type === "button") {
+    return {
+      recipient: { id: recipientId },
+      message: {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "generic",
+            elements: [
+              {
+                title: msg.title,
+                subtitle: msg.text,
+                buttons: [
+                  {
+                    type: "web_url",
+                    url: msg.url,
+                    title: msg.button,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+    };
   }
+  const text = typeof msg === "string" ? msg : msg.text;
+  return { recipient: { id: recipientId }, message: { text } };
+}
+
+async function postMessagePayload(payload) {
   const r = await fetch(`https://${GRAPH_HOST}/${GRAPH_VERSION}/${IG_ACCOUNT_ID}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${ACCESS_TOKEN}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ recipient: { id: recipientId }, message: { text } }),
+    body: JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`Meta API error ${r.status}: ${JSON.stringify(data)}`);
   return data;
+}
+
+async function sendMessage(recipientId, msg, postFn = postMessagePayload) {
+  const isButton = msg && typeof msg === "object" && msg.type === "button";
+  if (DRY_RUN && postFn === postMessagePayload) {
+    if (isButton) {
+      console.log(
+        `[${timestamp()}] [DRY RUN] Would send button card to ${recipientId}: "${msg.title}" | "${msg.text}" | [${msg.button} -> ${msg.url}]`
+      );
+    } else {
+      const text = typeof msg === "string" ? msg : msg.text;
+      console.log(`[${timestamp()}] [DRY RUN] Would send to ${recipientId}: ${text}`);
+    }
+    return;
+  }
+
+  if (isButton) {
+    try {
+      return await postFn(buildMessagePayload(recipientId, msg));
+    } catch (err) {
+      console.warn(
+        `[${timestamp()}] Button card failed for ${recipientId} (${err.message}); falling back to plain text.`
+      );
+      return await postFn(buildMessagePayload(recipientId, `${msg.text}\n${msg.url}`));
+    }
+  }
+
+  return await postFn(buildMessagePayload(recipientId, msg));
 }
 
 async function initInstagramAccount() {
@@ -312,4 +408,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, loadMessages };
+module.exports = { server, loadMessages, parseMessageBlock, validateMessages, buildMessagePayload, sendMessage };

@@ -50,7 +50,7 @@ console.error = (...args) => {
   originalError.apply(console, args);
 };
 
-const { server, loadMessages } = require("./server.js");
+const { server, loadMessages, parseMessageBlock, validateMessages, buildMessagePayload, sendMessage } = require("./server.js");
 
 function countLogMatches(substring) {
   return capturedLogs.filter((l) => l.includes(substring)).length;
@@ -262,7 +262,7 @@ async function runTests() {
       const dryRunLogs = capturedLogs.filter((l) => l.includes(`Would send to ${senderMulti}`));
       assert.strictEqual(dryRunLogs.length, totalMsgs, `Expected ${totalMsgs} outgoing dry-run messages`);
       for (let i = 0; i < totalMsgs; i++) {
-        const firstLine = expectedMessages[i].split("\n")[0];
+        const firstLine = expectedMessages[i].text.split("\n")[0];
         assert.ok(dryRunLogs[i].includes(firstLine), `Message ${i + 1} must match messages.txt`);
       }
 
@@ -300,6 +300,79 @@ async function runTests() {
       originalLog(
         `   ✔ Authorized GET /stats?key=... returned count: ${stats.total_replied} (no sender IDs exposed)`
       );
+    }
+
+    // ----------------------------------------------------
+    // TEST 7: Button Card Message ([BUTTON])
+    // ----------------------------------------------------
+    originalLog("\n7️⃣  Testing Button Card Message ([BUTTON])...");
+    {
+      const sampleButtonBlock = [
+        "[BUTTON]",
+        "title: Rihai Foundation – Join Us",
+        "text: हमसे जुड़ने के लिए यह फ़ॉर्म भरें / To join with us, fill this form",
+        "button: Fill Form",
+        "url: https://forms.gle/HbFL48Q5HfrMEVpu5",
+      ].join("\n");
+
+      const parsed = parseMessageBlock(sampleButtonBlock);
+      assert.strictEqual(parsed.type, "button");
+      assert.strictEqual(parsed.title, "Rihai Foundation – Join Us");
+      assert.strictEqual(parsed.text, "हमसे जुड़ने के लिए यह फ़ॉर्म भरें / To join with us, fill this form");
+      assert.strictEqual(parsed.button, "Fill Form");
+      assert.strictEqual(parsed.url, "https://forms.gle/HbFL48Q5HfrMEVpu5");
+      assert.strictEqual(validateMessages([parsed]), null, "Valid button card must pass validation");
+
+      // Check generic template payload structure
+      const payload = buildMessagePayload("user_btn_1", parsed);
+      assert.deepStrictEqual(payload, {
+        recipient: { id: "user_btn_1" },
+        message: {
+          attachment: {
+            type: "template",
+            payload: {
+              template_type: "generic",
+              elements: [
+                {
+                  title: "Rihai Foundation – Join Us",
+                  subtitle: "हमसे जुड़ने के लिए यह फ़ॉर्म भरें / To join with us, fill this form",
+                  buttons: [
+                    {
+                      type: "web_url",
+                      url: "https://forms.gle/HbFL48Q5HfrMEVpu5",
+                      title: "Fill Form",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      });
+      originalLog("   ✔ [BUTTON] block parsed and formatted as Instagram generic template");
+
+      // Check validation rules
+      assert.ok(validateMessages([{ ...parsed, title: "A".repeat(81) }]), "Title > 80 chars must fail");
+      assert.ok(validateMessages([{ ...parsed, text: "B".repeat(81) }]), "Subtitle > 80 chars must fail");
+      assert.ok(validateMessages([{ ...parsed, button: "C".repeat(21) }]), "Button > 20 chars must fail");
+      assert.ok(validateMessages([{ ...parsed, url: "http://example.com" }]), "Non-https URL must fail");
+      originalLog("   ✔ Button card validation rejects >80 title/subtitle, >20 button, and non-https URL");
+
+      // Check fallback to plain text when button template fails
+      const sentPayloads = [];
+      let callCount = 0;
+      const mockPostFn = async (p) => {
+        callCount++;
+        sentPayloads.push(p);
+        if (callCount === 1) throw new Error("Template not supported");
+        return { message_id: "fallback_mid" };
+      };
+      await sendMessage("user_btn_1", parsed, mockPostFn);
+      assert.strictEqual(sentPayloads.length, 2, "Expected template attempt followed by plain-text fallback");
+      assert.strictEqual(sentPayloads[0].message.attachment.type, "template");
+      assert.strictEqual(sentPayloads[1].message.text, `${parsed.text}\n${parsed.url}`);
+      assert.ok(countLogMatches("falling back to plain text") >= 1, "Fallback warning must be logged");
+      originalLog("   ✔ Button card failure falls back cleanly to plain text (text + newline + url)");
     }
 
     originalLog("\n=========================================");
