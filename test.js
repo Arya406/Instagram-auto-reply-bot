@@ -244,25 +244,29 @@ async function runTests() {
     // ----------------------------------------------------
     // TEST 5: Multi-Message Sequential Sending from messages.txt
     // ----------------------------------------------------
-    originalLog("\n5️⃣  Testing Multi-Message Sequential Sending from messages.txt...");
+    const expectedMessages = loadMessages();
+    const totalMsgs = expectedMessages.length;
+    originalLog(`\n5️⃣  Testing Multi-Message Sequential Sending from messages.txt (${totalMsgs} messages)...`);
     {
       const senderMulti = "user_multi_test";
       await sendWebhookMessage({ senderId: senderMulti, text: "Testing multi message output" });
 
-      const msg1Sent = countLogMatches(`Sent message 1/2 to ${senderMulti} ✔`);
-      const msg2Sent = countLogMatches(`Sent message 2/2 to ${senderMulti} ✔`);
+      for (let i = 0; i < totalMsgs; i++) {
+        const label = totalMsgs > 1 ? `Sent message ${i + 1}/${totalMsgs} to ${senderMulti} ✔` : `Sent auto-reply to ${senderMulti} ✔`;
+        const sent = countLogMatches(label);
+        assert.strictEqual(sent, 1, `Expected "${label}" to be logged for ${senderMulti}`);
+      }
       const fullReplySent = countLogMatches(`Sent auto-reply to ${senderMulti} ✔`);
-
-      assert.strictEqual(msg1Sent, 1, `Expected message 1/2 to be logged for ${senderMulti}`);
-      assert.strictEqual(msg2Sent, 1, `Expected message 2/2 to be logged for ${senderMulti}`);
       assert.strictEqual(fullReplySent, 1, `Expected completion of reply sequence for ${senderMulti}`);
 
       const dryRunLogs = capturedLogs.filter((l) => l.includes(`Would send to ${senderMulti}`));
-      assert.strictEqual(dryRunLogs.length, 2, "Expected 2 outgoing dry-run messages");
-      assert.ok(dryRunLogs[0].includes("नमस्ते"), "Message 1 must contain Hindi greeting");
-      assert.ok(dryRunLogs[1].includes("7906996070"), "Message 2 must contain contact phone number");
+      assert.strictEqual(dryRunLogs.length, totalMsgs, `Expected ${totalMsgs} outgoing dry-run messages`);
+      for (let i = 0; i < totalMsgs; i++) {
+        const firstLine = expectedMessages[i].split("\n")[0];
+        assert.ok(dryRunLogs[i].includes(firstLine), `Message ${i + 1} must match messages.txt`);
+      }
 
-      originalLog(`   ✔ Both messages (1/2 and 2/2) delivered in order to ${senderMulti}.`);
+      originalLog(`   ✔ All ${totalMsgs} messages delivered in order to ${senderMulti}.`);
     }
 
     // ----------------------------------------------------
