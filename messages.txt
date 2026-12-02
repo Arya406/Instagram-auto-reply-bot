@@ -1,18 +1,29 @@
 🙏 नमस्ते! रिहाई फाउंडेशन से जुड़ने के लिए धन्यवाद।
 
-हम ज़रूरतमंद लोगों को कानूनी सहायता और ज़मानत की प्रक्रिया में मदद करते हैं।
+हम ज़रूरतमंद परिवारों को कानूनी मार्गदर्शन और ज़मानत की प्रक्रिया में सहयोग दिलाने का प्रयास करते हैं।
 
-⚖️ कानूनी सहायता / केस के लिए:
-अपना नाम, ज़िला, फ़ोन नंबर और केस की संक्षिप्त जानकारी यहीं भेजें।
+नीचे दिए गए बटन से हमारी ऐप पर सीधे रजिस्टर करें 👇
 ---
-🙌 हमारे साथ स्वयंसेवक या अधिवक्ता साथी के रूप में जुड़ने के लिए कृपया यह फ़ॉर्म भरें:
-To join us as a Volunteer or Advocate, please fill this form:
-
-👉 https://forms.gle/HbFL48Q5HfrMEVpu5
+[BUTTON]
+title: ⚖️ अधिवक्ता साथी बनें
+text: Bar Council ID के साथ रिहाई फाउंडेशन ऐप पर रजिस्टर करें
+button: अधिवक्ता रजिस्ट्रेशन
+url: https://www.rihaifoundation.com/app?utm_source=instagram&utm_campaign=dm_bot#reg-advocate
+---
+[BUTTON]
+title: 📝 अपना कानूनी मामला दर्ज करें
+text: परिवार ऐप पर मामले की जानकारी और दस्तावेज़ भेजें
+button: मामला दर्ज करें
+url: https://www.rihaifoundation.com/app?utm_source=instagram&utm_campaign=dm_bot#reg-family
+---
+[BUTTON]
+title: 🤝 वॉलंटियर बनें
+text: छात्र, समाजसेवी या कोई भी जो मदद करना चाहे
+button: वॉलंटियर रजिस्ट्रेशन
+url: https://www.rihaifoundation.com/app?utm_source=instagram&utm_campaign=dm_bot#reg-volunteer
 ---
 📞 संपर्क (24 घंटे): 7906996070
 🌐 वेबसाइट: rihaifoundation.com
 
 हमारी टीम जल्द ही आपसे संपर्क करेगी।
-आपसे जुड़कर हमें बहुत ख़ुशी हुई! 💙
 — टीम रिहाई फाउंडेशन

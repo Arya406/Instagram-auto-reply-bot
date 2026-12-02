@@ -259,7 +259,7 @@ async function runTests() {
       const fullReplySent = countLogMatches(`Sent auto-reply to ${senderMulti} ✔`);
       assert.strictEqual(fullReplySent, 1, `Expected completion of reply sequence for ${senderMulti}`);
 
-      const dryRunLogs = capturedLogs.filter((l) => l.includes(`Would send to ${senderMulti}`));
+      const dryRunLogs = capturedLogs.filter((l) => l.includes(`Would send to ${senderMulti}`) || l.includes(`Would send button card to ${senderMulti}`));
       assert.strictEqual(dryRunLogs.length, totalMsgs, `Expected ${totalMsgs} outgoing dry-run messages`);
       for (let i = 0; i < totalMsgs; i++) {
         const firstLine = expectedMessages[i].text.split("\n")[0];
